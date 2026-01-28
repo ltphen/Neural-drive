@@ -13,6 +13,7 @@ import {
 import { useFlowStore } from '@/stores/flowStore';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+
 import { cn } from '@/lib/utils';
 
 interface WorkflowToolbarProps {
@@ -135,9 +136,24 @@ export function WorkflowToolbar({
           </div>
         )}
         {validationStatus === 'invalid' && (
-          <div className="flex items-center gap-1 text-red-600 text-sm">
-            <AlertCircle className="h-4 w-4" />
-            <span>{validationErrors.length} error(s)</span>
+          <div className="relative group">
+            <div className="flex items-center gap-1 text-red-600 text-sm cursor-help">
+              <AlertCircle className="h-4 w-4" />
+              <span>{validationErrors.length} error(s)</span>
+            </div>
+            {/* Tooltip */}
+            <div className="hidden group-hover:block absolute top-full right-0 mt-2 w-64 bg-slate-900 text-slate-50 text-xs p-3 rounded-md shadow-xl z-50 whitespace-normal animate-in fade-in zoom-in-95 duration-200">
+              <div className="mb-1 font-semibold text-slate-200 pb-1 border-b border-slate-700">
+                Validation Errors
+              </div>
+              <ul className="list-disc pl-4 space-y-1 mt-1">
+                {validationErrors.map((error, index) => (
+                  <li key={index}>
+                    {error}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         )}
 

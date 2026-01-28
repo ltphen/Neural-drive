@@ -99,6 +99,24 @@ export const SendNotificationNode = memo(function SendNotificationNode(
   );
 });
 
+// Custom comparison for RunAgentNode to ensure re-render when config changes
+function areAgentPropsEqual(
+  prevProps: NodeProps<FlowNodeData>,
+  nextProps: NodeProps<FlowNodeData>
+): boolean {
+  if (prevProps.selected !== nextProps.selected) return false;
+  if (prevProps.data.label !== nextProps.data.label) return false;
+
+  const prevConfig = prevProps.data.config as Record<string, unknown>;
+  const nextConfig = nextProps.data.config as Record<string, unknown>;
+
+  if (prevConfig?.agent_prompt !== nextConfig?.agent_prompt) return false;
+  if (prevConfig?.max_iterations !== nextConfig?.max_iterations) return false;
+  if (JSON.stringify(prevConfig?.tools) !== JSON.stringify(nextConfig?.tools)) return false;
+
+  return true;
+}
+
 // Run Agent Action
 export const RunAgentNode = memo(function RunAgentNode(
   props: NodeProps<FlowNodeData>
@@ -109,31 +127,43 @@ export const RunAgentNode = memo(function RunAgentNode(
     tools?: string[];
   };
 
+  const isConfigured = config.agent_prompt && config.agent_prompt.length > 0;
+  const toolCount = config.tools?.length || 0;
+  const builtinCount = config.tools?.filter(t => t.startsWith('builtin:')).length || 0;
+  const mcpCount = toolCount - builtinCount;
+
   return (
     <BaseNode {...props}>
-      <div className="mt-2 text-xs bg-white/50 dark:bg-black/20 rounded p-1.5 space-y-0.5">
-        {config.agent_prompt && (
-          <p className="text-muted-foreground line-clamp-1">
-            {config.agent_prompt.slice(0, 40)}
-            {config.agent_prompt.length > 40 ? '...' : ''}
+      <div className="mt-2 text-xs bg-white/50 dark:bg-black/20 rounded p-1.5 space-y-1">
+        {isConfigured ? (
+          <>
+            <p className="text-muted-foreground line-clamp-2">
+              {config.agent_prompt!.slice(0, 60)}
+              {config.agent_prompt!.length > 60 ? '...' : ''}
+            </p>
+            <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-muted-foreground/70">
+              <span>Max {config.max_iterations || 10} iters</span>
+              {toolCount > 0 && (
+                <span>
+                  {builtinCount > 0 && `${builtinCount} builtin`}
+                  {builtinCount > 0 && mcpCount > 0 && ', '}
+                  {mcpCount > 0 && `${mcpCount} MCP`}
+                </span>
+              )}
+              {toolCount === 0 && (
+                <span className="text-amber-600 dark:text-amber-400">No tools</span>
+              )}
+            </div>
+          </>
+        ) : (
+          <p className="text-muted-foreground italic">
+            Not configured
           </p>
         )}
-        <div className="flex gap-2">
-          {config.max_iterations && (
-            <span className="text-muted-foreground">
-              Max: {config.max_iterations} iters
-            </span>
-          )}
-          {config.tools && config.tools.length > 0 && (
-            <span className="text-muted-foreground">
-              {config.tools.length} tool{config.tools.length !== 1 ? 's' : ''}
-            </span>
-          )}
-        </div>
       </div>
     </BaseNode>
   );
-});
+}, areAgentPropsEqual);
 
 // Extract Fields Action
 export const ExtractFieldsNode = memo(function ExtractFieldsNode(

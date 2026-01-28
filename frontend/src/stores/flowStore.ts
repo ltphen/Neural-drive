@@ -84,7 +84,9 @@ export const useFlowStore = create<FlowState>((set, get) => ({
 
     const newNode: FlowNode = {
       id,
-      type: getNodeCategory(type),
+      // Use specific node type so ReactFlow uses the specialized component
+      // (e.g., 'action_run_agent' -> RunAgentNode, 'mcp_tool' -> MCPToolNode)
+      type: type,
       position,
       data: {
         label: definition.label,
@@ -383,7 +385,8 @@ export const useFlowStore = create<FlowState>((set, get) => ({
         produce((state: FlowState) => {
           state.nodes = fd.nodes.map((n) => ({
             id: n.id,
-            type: getNodeCategory(n.type),
+            // Use the specific node type for specialized components
+            type: n.type,
             position: n.position,
             data: n.data,
           }));
@@ -419,7 +422,8 @@ export const useFlowStore = create<FlowState>((set, get) => ({
 
     nodes.push({
       id: triggerId,
-      type: 'trigger',
+      // Use specific trigger type for specialized component
+      type: triggerType,
       position: { x: 250, y: 50 },
       data: {
         label: triggerDef?.label || automation.trigger_type,
@@ -441,7 +445,8 @@ export const useFlowStore = create<FlowState>((set, get) => ({
 
       nodes.push({
         id: actionId,
-        type: getNodeCategory(actionType),
+        // Use specific action type for specialized component
+        type: actionType,
         position: { x: 250, y: yPos },
         data: {
           label: actionDef?.label || action.type,

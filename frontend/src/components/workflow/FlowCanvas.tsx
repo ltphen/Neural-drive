@@ -26,12 +26,14 @@ import { getNodeCategory } from '@/types/flow';
 
 // Combine all node types
 const nodeTypes: NodeTypes = {
-  // Use BaseNode as fallback for each category
+  // Fallback category types (for backwards compatibility)
   trigger: BaseNode,
   action: BaseNode,
   control: BaseNode,
   mcp: MCPToolNode,
-  // Specific node types can be added here if needed
+  // MCP tool node (specific type)
+  mcp_tool: MCPToolNode,
+  // Spread all specific node types
   ...Object.fromEntries(
     Object.entries(TriggerNodes).map(([key, Component]) => [key, Component])
   ),

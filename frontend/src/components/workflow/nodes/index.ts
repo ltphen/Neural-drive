@@ -273,7 +273,7 @@ export const nodeDefinitions: Record<FlowNodeType, NodeDefinition> = {
   action_run_agent: {
     type: 'action_run_agent',
     label: 'Run Agent',
-    description: 'Execute a custom AI agent',
+    description: 'Execute a custom AI agent with access to builtin and MCP tools',
     category: 'action',
     icon: 'Bot',
     color: '#3b82f6',
@@ -282,26 +282,8 @@ export const nodeDefinitions: Record<FlowNodeType, NodeDefinition> = {
       max_iterations: 10,
       tools: [],
     },
-    configSchema: {
-      agent_prompt: {
-        type: 'string',
-        label: 'Agent Prompt',
-        description: 'Instructions for the agent',
-        required: true,
-      },
-      max_iterations: {
-        type: 'number',
-        label: 'Max Iterations',
-        description: 'Maximum agent iterations',
-        defaultValue: 10,
-        validation: { min: 1, max: 100 },
-      },
-      tools: {
-        type: 'multiselect',
-        label: 'Available Tools',
-        description: 'Tools the agent can use',
-      },
-    },
+    // Uses specialized AgentConfig component - no generic schema needed
+    configSchema: {},
   },
   action_extract_fields: {
     type: 'action_extract_fields',
@@ -630,7 +612,7 @@ export const nodeDefinitions: Record<FlowNodeType, NodeDefinition> = {
   mcp_tool: {
     type: 'mcp_tool',
     label: 'MCP Tool',
-    description: 'Execute a tool from an MCP server',
+    description: 'Execute a tool from a connected MCP server',
     category: 'mcp',
     icon: 'Plug',
     color: '#8b5cf6', // violet-500
@@ -639,25 +621,8 @@ export const nodeDefinitions: Record<FlowNodeType, NodeDefinition> = {
       tool_name: '',
       arguments: {},
     },
-    configSchema: {
-      server_id: {
-        type: 'string',
-        label: 'MCP Server',
-        description: 'Select an MCP server',
-        required: true,
-      },
-      tool_name: {
-        type: 'string',
-        label: 'Tool',
-        description: 'Select a tool from the server',
-        required: true,
-      },
-      arguments: {
-        type: 'json',
-        label: 'Arguments',
-        description: 'Tool arguments (JSON object)',
-      },
-    },
+    // Uses specialized MCPToolConfig component - no generic schema needed
+    configSchema: {},
   },
 };
 

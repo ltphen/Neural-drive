@@ -324,11 +324,34 @@ If you cannot find relevant information, acknowledge this clearly."""
             # If documents are pre-specified, only use retrieval
             categories = [ToolCategory.DOCUMENT_RETRIEVAL]
 
+            logger.info(f"AgenticRAGService: document_ids present. include_mcp_tools={include_mcp_tools}")
+
+            # Allow MCP tools if requested
+            if include_mcp_tools:
+                categories.append(ToolCategory.EXTERNAL_API)
+            
+            logger.info(f"AgenticRAGService: Final categories: {categories}")
+
+        # Prepare system prompt
+        effective_system_prompt = system_prompt or self.SYSTEM_PROMPT
+        
+        if include_mcp_tools:
+            effective_system_prompt += """
+
+**Additional Tools:**
+You also have access to external tools provided by MCP servers. 
+You can use these tools to perform actions outside of the document system, such as:
+- Accessing the filesystem
+- Using Git commands
+- Fetching URLs
+- And more, depending on the available tools.
+Use these tools when the user's request falls outside the scope of document retrieval."""
+
         # Execute agent
         result = await self._agent_service.execute(
             prompt=prompt,
             context="copilot",
-            system_prompt=system_prompt or self.SYSTEM_PROMPT,
+            system_prompt=effective_system_prompt,
             categories=categories,
             include_mcp=include_mcp_tools,
             temperature=temperature,

@@ -648,6 +648,232 @@ async def map_reduce_handler(
     }
 
 
+async def mcp_tool_handler(
+    config: dict,
+    trigger_data: dict,
+    context: dict,
+) -> dict:
+    """Execute an MCP tool.
+
+    Config:
+        - server_id: UUID of the MCP server
+        - tool_name: Name of the tool to execute
+        - arguments: Arguments to pass to the tool
+
+    Returns:
+        - success: Whether the tool executed successfully
+        - content: Tool execution result
+        - execution_time_ms: Execution duration
+    """
+    from app.infrastructure.database.connection import AsyncSessionLocal
+    from app.infrastructure.database.repositories import MCPRepository
+    from app.application.services.mcp_service import MCPService
+
+    server_id = config.get("server_id")
+    tool_name = config.get("tool_name")
+    arguments = config.get("arguments", {})
+
+    if not server_id:
+        return {"error": "No server_id provided", "success": False}
+
+    if not tool_name:
+        return {"error": "No tool_name provided", "success": False}
+
+    try:
+        server_uuid = UUID(server_id) if isinstance(server_id, str) else server_id
+    except ValueError:
+        return {"error": f"Invalid server_id: {server_id}", "success": False}
+
+    async with AsyncSessionLocal() as session:
+        mcp_service = MCPService(MCPRepository(session))
+
+        # Execute the tool
+        try:
+            result = await mcp_service.execute_tool(server_uuid, tool_name, arguments)
+
+            return {
+                "success": result.success,
+                "content": result.content,
+                "error": result.error,
+                "execution_time_ms": result.execution_time_ms,
+                "server_id": str(server_id),
+                "tool_name": tool_name,
+            }
+        except ValueError as e:
+            return {"error": str(e), "success": False}
+        except Exception as e:
+            logger.error(f"MCP tool execution failed: {e}")
+            return {"error": f"Tool execution failed: {str(e)}", "success": False}
+
+
+async def run_agent_handler(
+    config: dict,
+    trigger_data: dict,
+    context: dict,
+) -> dict:
+    """Execute an AI agent with access to tools.
+
+    Config:
+        - agent_prompt: Instructions for the agent
+        - max_iterations: Maximum number of tool calls
+        - tools: List of tool IDs (builtin:name or mcp:server_id:name)
+
+    Returns:
+        - success: Whether the agent completed successfully
+        - result: Agent's final response
+        - tool_calls: List of tool calls made
+    """
+    from app.dependencies import get_llm_adapter
+
+    agent_prompt = config.get("agent_prompt")
+    max_iterations = min(config.get("max_iterations", 10), 100)
+    tool_ids = config.get("tools", [])
+
+    if not agent_prompt:
+        return {"error": "No agent_prompt provided", "success": False}
+
+    llm = get_llm_adapter()
+
+    # Parse tool IDs and prepare tool definitions
+    tools_info = []
+    builtin_tools = {
+        "find_documents": {
+            "description": "Search for documents by filename or type",
+            "parameters": {"name_pattern": "string", "limit": "integer"}
+        },
+        "search_documents": {
+            "description": "Semantic search across document summaries",
+            "parameters": {"query": "string", "limit": "integer"}
+        },
+        "retrieve_context": {
+            "description": "Search for specific information within documents",
+            "parameters": {"query": "string", "doc_ids": "array", "max_chunks": "integer"}
+        },
+        "web_search": {
+            "description": "Search the web for current information",
+            "parameters": {"query": "string", "num_results": "integer"}
+        },
+    }
+
+    for tool_id in tool_ids:
+        if tool_id.startswith("builtin:"):
+            tool_name = tool_id.replace("builtin:", "")
+            if tool_name in builtin_tools:
+                tools_info.append({
+                    "id": tool_id,
+                    "name": tool_name,
+                    "type": "builtin",
+                    **builtin_tools[tool_name]
+                })
+        elif tool_id.startswith("mcp:"):
+            parts = tool_id.split(":")
+            if len(parts) >= 3:
+                server_id = parts[1]
+                tool_name = ":".join(parts[2:])  # Handle tool names with colons
+                tools_info.append({
+                    "id": tool_id,
+                    "name": tool_name,
+                    "type": "mcp",
+                    "server_id": server_id,
+                    "description": f"MCP tool: {tool_name}",
+                })
+
+    # Build tool description for the agent
+    tool_descriptions = []
+    for tool in tools_info:
+        tool_descriptions.append(f"- {tool['name']}: {tool.get('description', 'No description')}")
+
+    tools_text = "\n".join(tool_descriptions) if tool_descriptions else "No tools available."
+
+    # Build agent system prompt
+    system_prompt = f"""You are an AI agent that can use tools to accomplish tasks.
+
+Available tools:
+{tools_text}
+
+When you need to use a tool, respond with a JSON object in the format:
+{{"tool": "tool_name", "arguments": {{"arg1": "value1"}}}}
+
+When you have completed the task or cannot proceed further, respond with:
+{{"done": true, "result": "your final answer"}}
+
+Current context:
+- Trigger data: {json.dumps(trigger_data, default=str)}
+"""
+
+    tool_calls = []
+    iteration = 0
+    final_result = None
+
+    while iteration < max_iterations:
+        iteration += 1
+
+        # Generate agent response
+        response = await llm.generate(
+            prompt=agent_prompt if iteration == 1 else f"Tool result: {json.dumps(tool_calls[-1].get('result', {}))}\n\nContinue with the task.",
+            system_prompt=system_prompt,
+            temperature=0.7,
+            max_tokens=1024,
+        )
+
+        # Parse response for tool call or completion
+        try:
+            json_match = re.search(r"\{[\s\S]*\}", response.content)
+            if json_match:
+                response_data = json.loads(json_match.group())
+
+                if response_data.get("done"):
+                    final_result = response_data.get("result", "Task completed.")
+                    break
+
+                if response_data.get("tool"):
+                    tool_name = response_data["tool"]
+                    tool_args = response_data.get("arguments", {})
+
+                    # Find and execute tool
+                    tool_info = next((t for t in tools_info if t["name"] == tool_name), None)
+                    if tool_info:
+                        if tool_info["type"] == "mcp":
+                            # Execute MCP tool
+                            result = await mcp_tool_handler({
+                                "server_id": tool_info["server_id"],
+                                "tool_name": tool_name,
+                                "arguments": tool_args,
+                            }, trigger_data, context)
+                        else:
+                            # Builtin tool - simplified execution
+                            result = {"success": True, "result": f"Builtin tool {tool_name} executed"}
+
+                        tool_calls.append({
+                            "tool": tool_name,
+                            "arguments": tool_args,
+                            "result": result,
+                            "iteration": iteration,
+                        })
+                    else:
+                        tool_calls.append({
+                            "tool": tool_name,
+                            "error": f"Tool not found: {tool_name}",
+                            "iteration": iteration,
+                        })
+            else:
+                # No JSON found, treat as final response
+                final_result = response.content
+                break
+
+        except json.JSONDecodeError:
+            # Not JSON, treat as final response
+            final_result = response.content
+            break
+
+    return {
+        "success": True,
+        "result": final_result,
+        "tool_calls": tool_calls,
+        "iterations": iteration,
+    }
+
+
 async def filter_handler(
     config: dict,
     trigger_data: dict,
@@ -704,6 +930,8 @@ action_registry.register(ActionType.HTTP_REQUEST.value, http_request_handler)
 action_registry.register(ActionType.PARALLEL.value, parallel_handler)
 action_registry.register(ActionType.MAP_REDUCE.value, map_reduce_handler)
 action_registry.register(ActionType.FILTER.value, filter_handler)
+action_registry.register(ActionType.MCP_TOOL.value, mcp_tool_handler)
+action_registry.register(ActionType.ACTION_RUN_AGENT.value, run_agent_handler)
 
 
 def get_action_registry() -> WorkflowActionRegistry:

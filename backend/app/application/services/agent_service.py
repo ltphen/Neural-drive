@@ -87,6 +87,11 @@ If you cannot find relevant information, acknowledge this clearly."""
             include_mcp=include_mcp,
         )
 
+        if not tools:
+            logger.warning(f"AgentService: No tools found for context={context}, categories={categories}, include_mcp={include_mcp}")
+        else:
+            logger.info(f"AgentService: Found {len(tools)} tools: {[t.name for t in tools]}")
+
         # Convert to OpenAI format
         tool_specs = [tool.to_openai_format() for tool in tools]
         tool_map = {tool.name: tool for tool in tools}

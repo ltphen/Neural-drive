@@ -4,10 +4,14 @@ import { useState, useEffect } from 'react';
 import { X, Trash2, Settings } from 'lucide-react';
 import { useFlowStore, selectSelectedNode } from '@/stores/flowStore';
 import { nodeDefinitions } from './nodes';
+import { MCPToolConfig, AgentConfig } from './config';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { cn } from '@/lib/utils';
-import type { ConfigFieldSchema, NodeConfig } from '@/types/flow';
+import type { ConfigFieldSchema, NodeConfig, FlowNodeType } from '@/types/flow';
+
+// Node types that have specialized config components
+const SPECIALIZED_CONFIG_NODES: FlowNodeType[] = ['mcp_tool', 'action_run_agent'];
 
 interface ConfigPanelProps {
   className?: string;
@@ -51,8 +55,14 @@ export function ConfigPanel({ className, onClose }: ConfigPanelProps) {
     updateNode(selectedNode.id, { label: value });
   };
 
-  const handleConfigChange = (field: string, value: unknown) => {
-    const newConfig = { ...localConfig, [field]: value };
+  const handleConfigChange = (field: string | Record<string, unknown>, value?: unknown) => {
+    let newConfig: NodeConfig;
+    if (typeof field === 'string') {
+      newConfig = { ...localConfig, [field]: value };
+    } else {
+      newConfig = { ...localConfig, ...field };
+    }
+
     setLocalConfig(newConfig);
     updateNode(selectedNode.id, { config: newConfig });
   };
@@ -229,29 +239,56 @@ export function ConfigPanel({ className, onClose }: ConfigPanelProps) {
           />
         </div>
 
-        {/* Configuration Fields */}
-        {Object.entries(configSchema).map(([name, schema]) => (
-          <div key={name} className="space-y-1.5">
-            <label className="text-sm font-medium flex items-center gap-1">
-              {schema.label}
-              {schema.required && (
-                <span className="text-red-500">*</span>
-              )}
-            </label>
-            {renderField(name, schema)}
-            {schema.description && schema.type !== 'boolean' && (
-              <p className="text-xs text-muted-foreground">
-                {schema.description}
+        {/* Specialized Configuration Components */}
+        {selectedNode.data.nodeType === 'mcp_tool' && (
+          <MCPToolConfig
+            config={localConfig as {
+              server_id?: string;
+              tool_name?: string;
+              arguments?: Record<string, unknown>;
+            }}
+            onChange={handleConfigChange}
+          />
+        )}
+
+        {selectedNode.data.nodeType === 'action_run_agent' && (
+          <AgentConfig
+            config={localConfig as {
+              agent_prompt?: string;
+              max_iterations?: number;
+              tools?: string[];
+            }}
+            onChange={handleConfigChange}
+          />
+        )}
+
+        {/* Generic Configuration Fields (for non-specialized nodes) */}
+        {!SPECIALIZED_CONFIG_NODES.includes(selectedNode.data.nodeType) && (
+          <>
+            {Object.entries(configSchema).map(([name, schema]) => (
+              <div key={name} className="space-y-1.5">
+                <label className="text-sm font-medium flex items-center gap-1">
+                  {schema.label}
+                  {schema.required && (
+                    <span className="text-red-500">*</span>
+                  )}
+                </label>
+                {renderField(name, schema)}
+                {schema.description && schema.type !== 'boolean' && (
+                  <p className="text-xs text-muted-foreground">
+                    {schema.description}
+                  </p>
+                )}
+              </div>
+            ))}
+
+            {/* No config message */}
+            {Object.keys(configSchema).length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-4">
+                This node has no configuration options
               </p>
             )}
-          </div>
-        ))}
-
-        {/* No config message */}
-        {Object.keys(configSchema).length === 0 && (
-          <p className="text-sm text-muted-foreground text-center py-4">
-            This node has no configuration options
-          </p>
+          </>
         )}
       </div>
 

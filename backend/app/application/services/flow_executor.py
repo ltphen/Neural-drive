@@ -523,19 +523,33 @@ class FlowExecutor:
         context: FlowExecutionContext,
     ) -> dict:
         """Execute an MCP tool node."""
+        from app.application.services.workflow_actions import mcp_tool_handler
+
         server_id = node.config.get("server_id")
         tool_name = node.config.get("tool_name")
         arguments = node.config.get("arguments", {})
 
         if not server_id or not tool_name:
-            return {"error": "MCP server_id and tool_name required"}
+            return {"error": "MCP server_id and tool_name required", "success": False}
 
-        return {
-            "status": "pending",
-            "server_id": server_id,
-            "tool_name": tool_name,
-            "message": "MCP tool execution queued",
+        # Execute the MCP tool using the workflow action handler
+        exec_context = {
+            **context.trigger_data,
+            "node_results": context.node_results,
+            "variables": context.variables,
         }
+
+        result = await mcp_tool_handler(
+            config={
+                "server_id": server_id,
+                "tool_name": tool_name,
+                "arguments": arguments,
+            },
+            trigger_data=context.trigger_data,
+            context=exec_context,
+        )
+
+        return result
 
 
 _flow_executor: Optional[FlowExecutor] = None

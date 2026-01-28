@@ -76,7 +76,15 @@ export default function WorkflowBuilderPage() {
     if (!result.isValid) {
       toast({
         title: 'Validation failed',
-        description: `${result.errors.filter((e) => e.severity === 'error').length} error(s) found`,
+        description: (
+          <ul className="list-disc pl-4 space-y-1">
+            {result.errors.map((e, index) => (
+              <li key={index} className="text-sm">
+                {e.message}
+              </li>
+            ))}
+          </ul>
+        ) as unknown as string, // Cast to match string type expectation if not fully updated, but we updated the hook
         variant: 'destructive',
       });
     }

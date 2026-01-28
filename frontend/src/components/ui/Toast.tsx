@@ -10,7 +10,7 @@ export interface Toast {
   id: string;
   type: ToastType;
   title: string;
-  message?: string;
+  message?: React.ReactNode;
   duration?: number;
 }
 
@@ -64,7 +64,7 @@ function ToastItem({ toast, onDismiss }: ToastProps) {
       <div className="flex-1 min-w-0">
         <p className="font-medium">{toast.title}</p>
         {toast.message && (
-          <p className="text-sm opacity-80 mt-1">{toast.message}</p>
+          <div className="text-sm opacity-80 mt-1">{toast.message}</div>
         )}
       </div>
       <button
@@ -103,7 +103,7 @@ function notifyListeners() {
 }
 
 export const toast = {
-  success: (title: string, message?: string, duration?: number) => {
+  success: (title: string, message?: React.ReactNode, duration?: number) => {
     const newToast: Toast = {
       id: Math.random().toString(36).substr(2, 9),
       type: 'success',
@@ -114,7 +114,7 @@ export const toast = {
     toasts = [...toasts, newToast];
     notifyListeners();
   },
-  error: (title: string, message?: string, duration?: number) => {
+  error: (title: string, message?: React.ReactNode, duration?: number) => {
     const newToast: Toast = {
       id: Math.random().toString(36).substr(2, 9),
       type: 'error',
@@ -125,7 +125,7 @@ export const toast = {
     toasts = [...toasts, newToast];
     notifyListeners();
   },
-  info: (title: string, message?: string, duration?: number) => {
+  info: (title: string, message?: React.ReactNode, duration?: number) => {
     const newToast: Toast = {
       id: Math.random().toString(36).substr(2, 9),
       type: 'info',
@@ -136,7 +136,7 @@ export const toast = {
     toasts = [...toasts, newToast];
     notifyListeners();
   },
-  warning: (title: string, message?: string, duration?: number) => {
+  warning: (title: string, message?: React.ReactNode, duration?: number) => {
     const newToast: Toast = {
       id: Math.random().toString(36).substr(2, 9),
       type: 'warning',
@@ -162,7 +162,7 @@ export function useToast() {
       duration,
     }: {
       title: string;
-      description?: string;
+      description?: React.ReactNode;
       variant?: 'default' | 'destructive';
       duration?: number;
     }) => {
