@@ -13,6 +13,8 @@
 *.swo
 *~
 
+.claude
+
 # Environment Variables
 .env
 .env.local
