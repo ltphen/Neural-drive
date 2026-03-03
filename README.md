@@ -2,7 +2,7 @@
 
 AI-native workspace with vector-indexed storage, context-aware document generation, and agentic workflows.
 
-![NeuralDrive Demo](docs/demo.gif)
+<!-- ![NeuralDrive Demo](docs/demo.gif) -->
 
 ## Features
 

@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { Folder, FileText, FileImage, FileSpreadsheet, File, MoreVertical } from 'lucide-react';
 import { type Document, type Folder as FolderType } from '@/lib/api/client';
 import { cn, formatFileSize, formatDate, getStatusColor } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
+import { ActionMenu } from './ActionMenu';
 
 interface FileListProps {
   folders: FolderType[];
@@ -14,6 +16,10 @@ interface FileListProps {
   selectionMode?: 'none' | 'multiple';
   selectedIds?: Set<string>;
   onSelectionChange?: (ids: Set<string>) => void;
+  onRenameFolder?: (folder: FolderType) => void;
+  onDeleteFolder?: (id: string) => void;
+  onRenameDocument?: (doc: Document) => void;
+  onDeleteDocument?: (id: string) => void;
 }
 
 export function FileList({
@@ -24,6 +30,10 @@ export function FileList({
   selectionMode = 'none',
   selectedIds = new Set(),
   onSelectionChange,
+  onRenameFolder,
+  onDeleteFolder,
+  onRenameDocument,
+  onDeleteDocument,
 }: FileListProps) {
   const toggleSelection = (id: string) => {
     if (!onSelectionChange) return;
@@ -79,6 +89,8 @@ export function FileList({
               folder={folder}
               onClick={() => onFolderClick(folder.id)}
               selectionMode={selectionMode}
+              onRename={onRenameFolder ? () => onRenameFolder(folder) : undefined}
+              onDelete={onDeleteFolder ? () => onDeleteFolder(folder.id) : undefined}
             />
           ))}
           {documents.map((doc) => (
@@ -95,6 +107,8 @@ export function FileList({
               selectionMode={selectionMode}
               isSelected={selectedIds.has(doc.id)}
               onToggle={() => toggleSelection(doc.id)}
+              onRename={onRenameDocument ? () => onRenameDocument(doc) : undefined}
+              onDelete={onDeleteDocument ? () => onDeleteDocument(doc.id) : undefined}
             />
           ))}
         </tbody>
@@ -107,11 +121,17 @@ function FolderRow({
   folder,
   onClick,
   selectionMode,
+  onRename,
+  onDelete,
 }: {
   folder: FolderType;
   onClick: () => void;
   selectionMode: 'none' | 'multiple';
+  onRename?: () => void;
+  onDelete?: () => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
   return (
     <tr
       onClick={onClick}
@@ -137,16 +157,24 @@ function FolderRow({
       </td>
       <td className="px-4 py-3 text-sm">-</td>
       <td className="px-4 py-3">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            // TODO: Show menu
-          }}
-        >
-          <MoreVertical className="h-4 w-4" />
-        </Button>
+        <div className="relative">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen(true);
+            }}
+          >
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+          <ActionMenu
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            onRename={() => onRename?.()}
+            onDelete={() => onDelete?.()}
+          />
+        </div>
       </td>
     </tr>
   );
@@ -158,13 +186,18 @@ function DocumentRow({
   selectionMode,
   isSelected,
   onToggle,
+  onRename,
+  onDelete,
 }: {
   document: Document;
   onClick: () => void;
   selectionMode: 'none' | 'multiple';
   isSelected?: boolean;
   onToggle?: () => void;
+  onRename?: () => void;
+  onDelete?: () => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const FileIcon = getFileIconComponent(document.mime_type);
   const isProcessing = document.status === 'processing' || document.status === 'pending';
 
@@ -212,16 +245,24 @@ function DocumentRow({
         </span>
       </td>
       <td className="px-4 py-3">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            // TODO: Show menu
-          }}
-        >
-          <MoreVertical className="h-4 w-4" />
-        </Button>
+        <div className="relative">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen(true);
+            }}
+          >
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+          <ActionMenu
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            onRename={() => onRename?.()}
+            onDelete={() => onDelete?.()}
+          />
+        </div>
       </td>
     </tr>
   );

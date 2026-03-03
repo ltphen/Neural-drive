@@ -75,6 +75,15 @@ export const documentsApi = {
     });
     return handleResponse<Document>(response);
   },
+
+  rename: async (id: string, name: string) => {
+    const response = await fetch(`${API_BASE}/documents/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    return handleResponse<Document>(response);
+  },
 };
 
 // Folders API

@@ -9,12 +9,12 @@ import {
   Search,
   Grid,
   List,
-  MoreHorizontal,
 } from 'lucide-react';
 import { documentsApi, foldersApi, type Document, type Folder } from '@/lib/api/client';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Spinner } from '@/components/ui/Spinner';
+import { Modal, ModalFooter } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
 import { FileGrid } from './FileGrid';
 import { FileList } from './FileList';
@@ -22,12 +22,19 @@ import { FolderTree } from './FolderTree';
 import { Breadcrumb } from './Breadcrumb';
 import { FilePreview } from './FilePreview';
 import { CreateFolderDialog } from './CreateFolderDialog';
+import { RenameDialog } from './RenameDialog';
 
 interface DriveViewProps {
   selectionMode?: 'none' | 'multiple';
   selectedIds?: Set<string>;
   onSelectionChange?: (ids: Set<string>) => void;
 }
+
+type PendingAction =
+  | { kind: 'rename-folder'; item: Folder }
+  | { kind: 'rename-document'; item: Document }
+  | { kind: 'delete-folder'; id: string; name: string }
+  | { kind: 'delete-document'; id: string; name: string };
 
 export function DriveView({
   selectionMode = 'none',
@@ -39,6 +46,7 @@ export function DriveView({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFile, setSelectedFile] = useState<Document | null>(null);
   const [showCreateFolder, setShowCreateFolder] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const queryClient = useQueryClient();
 
   // Fetch folders
@@ -58,6 +66,48 @@ export function DriveView({
     mutationFn: (file: File) => documentsApi.upload(file, currentFolderId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['documents', currentFolderId] });
+    },
+  });
+
+  // Delete folder mutation
+  const deleteFolderMutation = useMutation({
+    mutationFn: (id: string) => foldersApi.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['folders'] });
+      queryClient.invalidateQueries({ queryKey: ['folder-tree'] });
+      setPendingAction(null);
+    },
+  });
+
+  // Delete document mutation
+  const deleteDocumentMutation = useMutation({
+    mutationFn: (id: string) => documentsApi.delete(id),
+    onSuccess: (_, id) => {
+      queryClient.invalidateQueries({ queryKey: ['documents', currentFolderId] });
+      if (selectedFile?.id === id) setSelectedFile(null);
+      setPendingAction(null);
+    },
+  });
+
+  // Rename folder mutation
+  const renameFolderMutation = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      foldersApi.update(id, { name }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['folders'] });
+      queryClient.invalidateQueries({ queryKey: ['folder-tree'] });
+      setPendingAction(null);
+    },
+  });
+
+  // Rename document mutation
+  const renameDocumentMutation = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      documentsApi.rename(id, name),
+    onSuccess: (updated: Document) => {
+      queryClient.invalidateQueries({ queryKey: ['documents', currentFolderId] });
+      if (selectedFile?.id === updated.id) setSelectedFile(updated);
+      setPendingAction(null);
     },
   });
 
@@ -86,6 +136,46 @@ export function DriveView({
   const filteredDocuments = documents.filter((d) =>
     d.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  const isRenaming =
+    pendingAction?.kind === 'rename-folder' || pendingAction?.kind === 'rename-document';
+  const isDeleting =
+    pendingAction?.kind === 'delete-folder' || pendingAction?.kind === 'delete-document';
+  const renamePending = renameFolderMutation.isPending || renameDocumentMutation.isPending;
+  const deletePending = deleteFolderMutation.isPending || deleteDocumentMutation.isPending;
+
+  const handleConfirmRename = (newName: string) => {
+    if (!pendingAction) return;
+    if (pendingAction.kind === 'rename-folder') {
+      renameFolderMutation.mutate({ id: pendingAction.item.id, name: newName });
+    } else if (pendingAction.kind === 'rename-document') {
+      renameDocumentMutation.mutate({ id: pendingAction.item.id, name: newName });
+    }
+  };
+
+  const handleConfirmDelete = () => {
+    if (!pendingAction) return;
+    if (pendingAction.kind === 'delete-folder') {
+      deleteFolderMutation.mutate(pendingAction.id);
+    } else if (pendingAction.kind === 'delete-document') {
+      deleteDocumentMutation.mutate(pendingAction.id);
+    }
+  };
+
+  const sharedHandlers = {
+    onRenameFolder: (folder: Folder) =>
+      setPendingAction({ kind: 'rename-folder', item: folder }),
+    onDeleteFolder: (id: string) => {
+      const folder = folders.find((f) => f.id === id);
+      setPendingAction({ kind: 'delete-folder', id, name: folder?.name ?? 'this folder' });
+    },
+    onRenameDocument: (doc: Document) =>
+      setPendingAction({ kind: 'rename-document', item: doc }),
+    onDeleteDocument: (id: string) => {
+      const doc = documents.find((d) => d.id === id);
+      setPendingAction({ kind: 'delete-document', id, name: doc?.name ?? 'this file' });
+    },
+  };
 
   return (
     <div className="flex h-full">
@@ -205,6 +295,7 @@ export function DriveView({
               selectionMode={selectionMode}
               selectedIds={selectedIds}
               onSelectionChange={onSelectionChange}
+              {...sharedHandlers}
             />
           ) : (
             <FileList
@@ -215,6 +306,7 @@ export function DriveView({
               selectionMode={selectionMode}
               selectedIds={selectedIds}
               onSelectionChange={onSelectionChange}
+              {...sharedHandlers}
             />
           )}
         </div>
@@ -234,6 +326,50 @@ export function DriveView({
         onClose={() => setShowCreateFolder(false)}
         parentId={currentFolderId}
       />
+
+      {/* Rename Dialog */}
+      <RenameDialog
+        open={isRenaming}
+        onClose={() => setPendingAction(null)}
+        currentName={
+          pendingAction?.kind === 'rename-folder' || pendingAction?.kind === 'rename-document'
+            ? pendingAction.item.name
+            : ''
+        }
+        onRename={handleConfirmRename}
+        isPending={renamePending}
+      />
+
+      {/* Delete Confirmation */}
+      <Modal
+        isOpen={isDeleting}
+        onClose={() => setPendingAction(null)}
+        title="Delete"
+        size="sm"
+      >
+        <p className="text-sm text-muted-foreground mb-4">
+          Are you sure you want to delete{' '}
+          <span className="font-medium text-foreground">
+            {pendingAction?.kind === 'delete-folder' || pendingAction?.kind === 'delete-document'
+              ? pendingAction.name
+              : ''}
+          </span>
+          ? This action cannot be undone.
+        </p>
+        <ModalFooter>
+          <Button variant="outline" onClick={() => setPendingAction(null)}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={handleConfirmDelete}
+            loading={deletePending}
+            disabled={deletePending}
+          >
+            Delete
+          </Button>
+        </ModalFooter>
+      </Modal>
     </div>
   );
 }
